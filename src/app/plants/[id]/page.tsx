@@ -20,10 +20,11 @@ import {
   Lock,
   UserPlus,
 } from "lucide-react"
-import { fetchPlant, fetchPlants, PLANTS_LOAD_ERROR } from "@/lib/plants-api"
+import { fetchPlant, PLANTS_LOAD_ERROR } from "@/lib/plants-api"
 import type { Plant, PlantPhoto } from "@/types/database"
 import { sortPhotosByPriority } from "@/lib/photo-utils"
 import FavoriteButton from "@/components/favorite-button"
+import FavoritesNotice from "@/components/favorites-notice"
 import GardenRuleNotice from "@/components/garden-rule-notice"
 
 interface PlantNote {
@@ -63,8 +64,6 @@ export default function PlantDetailPage({
   const { id } = use(params)
   const router = useRouter()
   const [plant, setPlant] = useState<Plant | null>(null)
-  // 同じ名前の株の id（ハートを一覧と同じく名前でそろえるため。取れなければこの株だけ）
-  const [sameNameIds, setSameNameIds] = useState<Plant["id"][]>([])
   const [teaser, setTeaser] = useState<TeaserPlant | null>(null)
   const [photos, setPhotos] = useState<PlantPhoto[]>([])
   const [notes, setNotes] = useState<PlantNote[]>([])
@@ -108,7 +107,7 @@ export default function PlantDetailPage({
 
         // plant_photos / plant_notes は RLS で anon を遮断しているため API 経由で読む
         const name = encodeURIComponent(plantData.name)
-        const [photoRes, noteRes, allPlants] = await Promise.all([
+        const [photoRes, noteRes] = await Promise.all([
           fetch(`/api/plant-photos?plantName=${name}`)
             .then((r) => (r.ok ? r.json() : { photos: [] }))
             .catch(() => ({ photos: [] })),
@@ -116,11 +115,7 @@ export default function PlantDetailPage({
           fetch(`/api/plant-notes?plantName=${name}&nonEmpty=1`)
             .then((r) => (r.ok ? r.json() : { notes: [] }))
             .catch(() => ({ notes: [] })),
-          fetchPlants().catch(() => null),
         ])
-        setSameNameIds(
-          allPlants ? allPlants.filter((p) => p.name === plantData.name).map((p) => p.id) : [plantData.id]
-        )
 
         if (photoRes.photos) setPhotos(sortPhotosByPriority(photoRes.photos))
         if (noteRes.notes) setNotes(noteRes.notes as PlantNote[])
@@ -320,6 +315,7 @@ export default function PlantDetailPage({
 
   return (
     <div className="min-h-dvh">
+      <FavoritesNotice />
       {/* Photo Gallery */}
       <div className="relative aspect-square bg-green-100">
         {photos.length > 0 ? (
@@ -395,9 +391,9 @@ export default function PlantDetailPage({
         </button>
 
         {/* Favorite button */}
+        {/* お気に入りは名前で持つ（同じ名前の株は同じハート。C #96） */}
         <FavoriteButton
-          plantId={plant.id}
-          groupIds={sameNameIds}
+          plantName={plant.name}
           variant="dark"
           size={20}
           className="absolute top-4 right-4"

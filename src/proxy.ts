@@ -41,6 +41,10 @@ const PUBLIC_PATHS = [
   // 植物写真・観察ノートのAPIも同様に、各ハンドラ側で getSession() を検証する
   "/api/plant-photos",
   "/api/plant-notes",
+  // お気に入りのAPIも同様（C #96）。GET・POST・DELETE のすべての先頭で getSession() を検証し、
+  // 未ログインには 401 を返す（ハンドラ側が唯一の守り）。前方一致なので、
+  // /api/favorites で始まる別の口を作らないこと（作ると、その口もここで素通りになる）
+  "/api/favorites",
   // 植物マスタのAPIも同様（第11段階）。照合は前方一致だが、
   // "/api/plant-photos" や "/api/plant-notes" はこの文字列で始まらないため干渉しない。
   //

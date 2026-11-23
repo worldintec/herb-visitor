@@ -173,6 +173,9 @@ export default function MyPageWithdrawPage() {
           <p className="text-sm text-herb-text-secondary leading-relaxed">
             {deletionSummary()}
           </p>
+          <p className="text-sm text-herb-text-secondary leading-relaxed">
+            お気に入りに登録した植物も、すべて削除されます。
+          </p>
           <p className="text-xs text-herb-text-secondary leading-relaxed">
             一度退会すると、記録を元に戻すことはできません。
           </p>

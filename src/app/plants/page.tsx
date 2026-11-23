@@ -9,7 +9,9 @@ import type { Plant, PlantPhoto } from "@/types/database"
 import { getRepresentativePhoto } from "@/lib/photo-utils"
 import PlantImage from "@/components/plant-image"
 import FavoriteButton from "@/components/favorite-button"
+import FavoritesNotice from "@/components/favorites-notice"
 import { useFavorites } from "@/hooks/useFavorites"
+import { groupByName, matchesSearch } from "@/lib/plant-groups"
 import { useScrollRestore } from "@/hooks/useScrollRestore"
 import { useCurrentMonth } from "@/hooks/useCurrentMonth"
 import { isRecommendedInMonth } from "@/lib/bloom-months"
@@ -52,7 +54,7 @@ function PlantsContent() {
     const query = params.toString()
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`)
   }
-  const { favoriteIds, isFavorite } = useFavorites()
+  const { favoriteNames, isFavorite } = useFavorites()
 
   // 植物ページから「戻る」で戻ったとき、スクロール位置と絞り込みを元に戻す
   const listState = useMemo(
@@ -130,55 +132,32 @@ function PlantsContent() {
   // エリア・お気に入り・分類・検索のどれで絞っても出てこなかった
   // （例：8エリアにあるラベンダーグロッソが、エリアで絞ると1エリアでしか出ない）。
   // 絞り込んでいないときは、いままでどおり全株を名前でまとめた一覧（見出しは名前の数＝◯種）。
-  // まとめたカードは、条件に当てはまった株のうち最初の1株（エリア順・名前順）を出す。
+  // まとめたカードは、条件に当てはまった株のうち1株（エリアが若い株。lib/plant-groups.ts）を出す。
+  // 検索の条件と名前のまとめ方は、ホームの検索結果と同じもの（lib/plant-groups.ts。C #96）
   const filteredPlants = useMemo(() => {
     const matched = plants.filter((p) => {
       if (recommendedOnly && !isRecommendedInMonth(p, currentMonth)) return false
-      if (favoritesOnly && !isFavorite(p.id)) return false
+      if (favoritesOnly && !isFavorite(p.name)) return false
       if (selectedArea && p.area !== selectedArea) return false
       if (selectedCategory && p.category !== selectedCategory) return false
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase()
-        return (
-          p.name.toLowerCase().includes(q) ||
-          (p.category && p.category.toLowerCase().includes(q)) ||
-          (p.herb_use && p.herb_use.toLowerCase().includes(q)) ||
-          (p.scent && p.scent.toLowerCase().includes(q))
-        )
-      }
-      return true
+      return matchesSearch(p, searchQuery)
     })
-    const seen = new Set<string>()
-    return matched.filter((p) => {
-      if (seen.has(p.name)) return false
-      seen.add(p.name)
-      return true
-    })
+    return groupByName(matched).map((g) => g.plant)
   }, [plants, recommendedOnly, currentMonth, favoritesOnly, isFavorite, selectedArea, selectedCategory, searchQuery])
 
-  // 名前ごとの株の id（ハートは名前でそろえる。favorite-button.tsx）
-  const idsByName = useMemo(() => {
-    const map = new Map<string, Plant["id"][]>()
-    for (const p of plants) {
-      const list = map.get(p.name) ?? []
-      list.push(p.id)
-      map.set(p.name, list)
-    }
-    return map
-  }, [plants])
-
-  // 上部のお気に入りの数は「名前の数」。一覧は名前ごとに1枚なので、株で数えると
-  // 「2件なのにカードが1枚」になる。読み込む前は保存されている株の数を出す
+  // 上部のお気に入りの数は「名前の数」で、一覧に出る植物だけを数える（株が消えた名前は数えない）。
+  // 読み込む前は、保存されている名前の数を出す
   const favoriteNameCount = useMemo(() => {
-    if (plants.length === 0) return favoriteIds.length
-    return new Set(plants.filter((p) => isFavorite(p.id)).map((p) => p.name)).size
-  }, [plants, favoriteIds, isFavorite])
+    if (plants.length === 0) return favoriteNames.length
+    return new Set(plants.filter((p) => isFavorite(p.name)).map((p) => p.name)).size
+  }, [plants, favoriteNames, isFavorite])
 
   const activeFilterCount =
     (recommendedOnly ? 1 : 0) + (selectedArea ? 1 : 0) + (selectedCategory ? 1 : 0)
 
   return (
     <div className="min-h-dvh">
+      <FavoritesNotice />
       {/* Header */}
       <div className="sticky top-0 z-40 bg-herb-bg/95 backdrop-blur-md border-b border-herb-border">
         <div className="px-4 pt-4 pb-3">
@@ -427,8 +406,7 @@ function PlantsContent() {
                     {plant.area}
                   </span>
                   <FavoriteButton
-                    plantId={plant.id}
-                    groupIds={idsByName.get(plant.name)}
+                    plantName={plant.name}
                     size={16}
                     className="absolute top-1 right-1"
                   />

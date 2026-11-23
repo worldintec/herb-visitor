@@ -14,6 +14,7 @@ import HerbGardenFloorMap from "@/components/herb-garden-floor-map"
 import { useScrollRestore } from "@/hooks/useScrollRestore"
 import { useCurrentMonth } from "@/hooks/useCurrentMonth"
 import { isRecommendedInMonth } from "@/lib/bloom-months"
+import { groupByName, matchesSearch, sortByAreaAndName } from "@/lib/plant-groups"
 
 const AREAS = "ABCDEFGHIJKLMNOPQRSTUVW".split("")
 
@@ -100,13 +101,11 @@ export default function HomePage() {
     {} as Record<string, number>
   )
 
-  const filteredPlants = searchQuery
-    ? plants.filter(
-        (p) =>
-          p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          (p.category && p.category.includes(searchQuery)) ||
-          (p.herb_use && p.herb_use.includes(searchQuery))
-      )
+  // 検索結果。条件と名前のまとめ方はハーブ一覧と同じもの（lib/plant-groups.ts。C #96）。
+  // 先に株ごとに絞り込み → エリア順・名前順に並べ直し → 名前でまとめる。
+  // 並べ直すのは検索結果だけ（新着などのほかの表示は、いままでどおり登録の新しい順）
+  const searchGroups = searchQuery
+    ? groupByName(sortByAreaAndName(plants.filter((p) => matchesSearch(p, searchQuery))))
     : []
 
   const recentPlants = plants.slice(0, 6)
@@ -152,7 +151,7 @@ export default function HomePage() {
           />
           <input
             type="text"
-            placeholder="ハーブを検索..."
+            placeholder="名前・用途・香りで検索..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white text-herb-text placeholder:text-herb-text-secondary/60 text-sm shadow-lg border-0 focus:outline-none focus:ring-2 focus:ring-white/50"
@@ -175,15 +174,15 @@ export default function HomePage() {
       {searchQuery && (
         <section className="px-4 mt-4">
           <h2 className="text-sm font-semibold text-herb-text-secondary mb-3">
-            検索結果 ({filteredPlants.length}件)
+            検索結果 ({searchGroups.length}件)
           </h2>
-          {filteredPlants.length === 0 ? (
+          {searchGroups.length === 0 ? (
             <p className="text-center text-herb-text-secondary text-sm py-8">
               該当するハーブが見つかりませんでした
             </p>
           ) : (
             <div className="space-y-2">
-              {filteredPlants.map((plant) => (
+              {searchGroups.map(({ plant, areas }) => (
                 <Link
                   key={plant.id}
                   href={`/plants/${plant.id}`}
@@ -204,7 +203,7 @@ export default function HomePage() {
                       {plant.name}
                     </p>
                     <p className="text-xs text-herb-text-secondary">
-                      エリア {plant.area}
+                      エリア {areas.join("・")}
                       {plant.category && ` ・ ${plant.category}`}
                     </p>
                   </div>
