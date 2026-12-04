@@ -205,11 +205,12 @@ export default function PlantDetailPage({
             </div>
           )}
 
-          {/* 見出しだけを並べる。本文はサーバーから送られていない */}
+          {/* 見出しだけを並べる。本文・エリア名・メモ・2枚目以降の写真はサーバーから送られていない。
+              何を並べるかは /api/plants/public が決める（園からのメモ・写真・エリア・説明） */}
           {teaser.lockedSections.length > 0 && (
             <div className="mt-3 bg-white rounded-2xl p-4 shadow-sm">
               <p className="text-xs text-herb-text-secondary mb-3">
-                会員登録すると、このハーブについて次の説明が読めます。
+                会員登録すると、さらにご覧いただけます。
               </p>
               <ul className="space-y-2">
                 {teaser.lockedSections.map((label) => (

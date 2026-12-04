@@ -22,7 +22,11 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
  *   空かどうかの判定にだけ使い、見出しの文字列だけを lockedSections で返す。
  *   全文を送って画面で隠す形にすると、通信を見れば読めてしまう。
  * - エリア・植物番号は返さない（マップを非公開にする方針と揃える）。
+ *   「園内のどのエリアにあるか」は見出しの文字列だけで、エリア名は入れない。
  * - plant_notes は引かない（author に職員の実名が載る）。
+ *   「園からのメモ」は、メモの有無を調べずに常に見出しを出す。有無で出し分けると、
+ *   未ログインの応答から「この植物にメモがあるか」が読み取れてしまうため。
+ * - 2枚目以降の写真の URL・storage_path は返さない。写真は「2枚以上あるか」の判定にだけ使う。
  * - is_planted では絞らない。この列は「いま植わっているか」ではなく
  *   「この行が代表かどうか」の意味で入っている箇所があり判定に使えない。
  *   会員向けの /api/plants?id= も絞っていないので、条件をそろえている。
@@ -35,6 +39,7 @@ const TEASER_MAX_LENGTH = 60
  * 見出しの文字列は画面の表記（plants/[id]/page.tsx の infoItems の label）と
  * 必ず一致させる。片方を直したらもう片方も直すこと。
  * caution（注意事項）は全文を公開するのでこの一覧には含めない。
+ * 花の特徴は、中身があればティザー本文に使う（いちばん先に選ぶ）ので、鍵の一覧には出ない。
  */
 const SECTIONS = [
   { key: "feature_flower", label: "花の特徴" },
@@ -43,6 +48,18 @@ const SECTIONS = [
   { key: "herb_use", label: "利用法" },
   { key: "care_point", label: "育て方のポイント" },
 ] as const
+
+/**
+ * 鍵の一覧（会員登録すると、さらにご覧いただけるもの）。上から順に出す。
+ *   園からのメモ              … 常に出す（上の【絶対に守ること】参照）
+ *   この株の写真をすべて      … 写真が2枚以上あるときだけ（1枚なら、登録しても増えないため）
+ *   園内のどのエリアにあるか  … 常に出す（エリアは全株に入っている）
+ *   葉の特徴・香り・利用法・育て方のポイント … 中身があり、ティザー本文に使っていないときだけ
+ */
+const LOCKED_NOTES = "園からのメモ"
+const LOCKED_ALL_PHOTOS = "この株の写真をすべて"
+const LOCKED_AREA = "園内のどのエリアにあるか"
+const LOCKABLE_SECTION_KEYS = ["feature_leaf", "scent", "herb_use", "care_point"] as const
 
 /** ティザー本文に使う優先順。目の前の植物と照合できる花・葉を先に出す。 */
 const TEASER_ORDER = ["feature_flower", "feature_leaf", "herb_use"] as const
@@ -95,10 +112,12 @@ export async function GET(request: NextRequest) {
     break
   }
 
-  // ティザーに採用しなかった、中身のある見出しをすべて並べる。
-  // 「この植物について、あといくつ書いてあるか」を正確に伝えるのが目的。
-  const lockedSections = SECTIONS.filter(
-    (s) => s.key !== teaserKey && textOf(row[s.key])
+  // ティザーに採用しなかった、中身のある説明の見出し（葉の特徴・香り・利用法・育て方のポイント）
+  const lockedTextSections = SECTIONS.filter(
+    (s) =>
+      (LOCKABLE_SECTION_KEYS as readonly string[]).includes(s.key) &&
+      s.key !== teaserKey &&
+      textOf(row[s.key])
   ).map((s) => s.label)
 
   // --- 写真1枚 ---
@@ -123,6 +142,15 @@ export async function GET(request: NextRequest) {
   const photoUrl = first
     ? `${SUPABASE_URL}/storage/v1/object/public/plant-photos/${first.storage_path}`
     : null
+  // 枚数は「2枚以上か」だけに使う。2枚目以降の URL・storage_path はレスポンスに入れない
+  const photoCount = (photoRows ?? []).filter((p) => textOf(p.storage_path) !== "").length
+
+  const lockedSections = [
+    LOCKED_NOTES,
+    ...(photoCount >= 2 ? [LOCKED_ALL_PHOTOS] : []),
+    LOCKED_AREA,
+    ...lockedTextSections,
+  ]
 
   return NextResponse.json({
     plant: {
